@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Шамалган в 3D — с холмом и без</title>
+<meta name="description" content="Интерактивная 3D-модель диорамы «Лучшему шефу»: Шамалган и завод AsiaAgroFood. Два варианта — на холме и на ровной поверхности.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Cormorant+Garamond:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#0f1012;--ink:#f2ede2;--muted:#a39d91;--card:#1a1b1f;--line:#2c2c30;--gold:#d2ac5a;--gold2:#f0d48f;--gold-dk:#8d6d2c}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:Manrope,system-ui,sans-serif;overflow:hidden}
+  #view{position:fixed;inset:0}
+  canvas{display:block;touch-action:none}
+  .top{position:fixed;top:0;left:0;right:0;padding:20px 24px;display:flex;justify-content:space-between;align-items:flex-start;gap:16px;pointer-events:none}
+  .top>*{pointer-events:auto}
+  .eyebrow{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--gold);font-weight:700;margin:0 0 6px}
+  h1{font-family:"Cormorant Garamond",Georgia,serif;font-size:clamp(28px,4vw,44px);line-height:1;margin:0;font-weight:700}
+  h1 span{background:linear-gradient(180deg,var(--gold2),var(--gold) 60%,var(--gold-dk));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+  .back{color:var(--muted);text-decoration:none;font-size:14px;font-weight:600;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:rgba(15,16,18,.7);white-space:nowrap}
+  .back:hover{color:var(--gold2)}
+  .panel{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:10px;width:min(560px,calc(100% - 32px))}
+  .seg{display:flex;background:rgba(26,27,31,.88);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:14px;padding:5px;gap:5px;width:100%}
+  .seg button{flex:1;border:0;border-radius:10px;padding:12px 10px;font:inherit;font-weight:700;font-size:15px;cursor:pointer;color:var(--muted);background:transparent;transition:.2s}
+  .seg button.on{background:linear-gradient(180deg,var(--gold2),var(--gold));color:#1a1407}
+  .opts{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+  .chip{border:1px solid var(--line);background:rgba(26,27,31,.85);color:var(--ink);border-radius:999px;padding:8px 14px;font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
+  .chip.on{border-color:var(--gold);color:var(--gold2)}
+  .desc{font-size:13.5px;color:#cfc8ba;text-align:center;background:rgba(15,16,18,.75);border-radius:10px;padding:6px 12px;margin:0}
+  #load{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;color:var(--muted);font-weight:600;transition:opacity .4s}
+  #load.hide{opacity:0}
+  .hint{position:fixed;right:20px;bottom:24px;font-size:12px;color:var(--muted);text-align:right;line-height:1.5}
+  @media (max-width:720px){.hint{display:none}.top{padding:14px 16px}.panel{bottom:14px}}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div id="view"></div>
+<div id="load">Загружаю модель…</div>
+
+<div class="top">
+  <div>
+    <p class="eyebrow">Подарок «Лучшему шефу» · 3D</p>
+    <h1>Шамалган <span>в 3D</span></h1>
+  </div>
+  <a class="back" href="../">← Все варианты</a>
+</div>
+
+<div class="panel">
+  <div class="seg" role="tablist">
+    <button class="on" data-m="s_holmom" role="tab">С холмом</button>
+    <button data-m="bez_holma" role="tab">Без холма</button>
+  </div>
+  <p class="desc" id="desc"></p>
+  <div class="opts">
+    <button class="chip on" id="glass">Стекло</button>
+    <button class="chip on" id="spin">Вращение</button>
+    <button class="chip" id="reset">Вид спереди</button>
+  </div>
+</div>
+<div class="hint">Крутить — мышью или пальцем<br>Приблизить — колесо или два пальца</div>
+
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+
+const DESC={
+  s_holmom:'Здания стоят на плавном склоне: земля поднимается к задней части блока.',
+  bez_holma:'Всё на ровной земле, с дорогой, аркой «Шамалган», фонарями и машинами.'
+};
+const el=document.getElementById('view');
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=0.95;
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+el.appendChild(renderer.domElement);
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x0f1012);
+const pmrem=new THREE.PMREMGenerator(renderer);
+scene.environment=pmrem.fromScene(new RoomEnvironment(),0.04).texture;
+scene.environmentIntensity=0.35;
+
+const camera=new THREE.PerspectiveCamera(32,innerWidth/innerHeight,1,5000);
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.enableDamping=true; controls.dampingFactor=0.08;
+controls.minDistance=120; controls.maxDistance=900;
+controls.maxPolarAngle=Math.PI*0.53;
+controls.autoRotate=true; controls.autoRotateSpeed=0.6;
+
+scene.add(new THREE.HemisphereLight(0xfff4e0,0x20180c,0.9));
+const sun=new THREE.DirectionalLight(0xfff1d6,2.4);
+sun.position.set(-140,260,180); sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-170,right:170,top:120,bottom:-120,near:10,far:700});
+sun.shadow.bias=-0.0004; sun.shadow.normalBias=0.4;
+scene.add(sun);
+const fill=new THREE.DirectionalLight(0xc8d4ff,0.5); fill.position.set(200,120,-160); scene.add(fill);
+
+// floor shadow
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(2000,2000),new THREE.ShadowMaterial({opacity:0.35}));
+floor.rotation.x=-Math.PI/2; floor.receiveShadow=true; scene.add(floor);
+
+// glass case: 250 × 65 mm, 120 mm tall, on top of the 20 mm block
+const glass=new THREE.Group();
+const gBox=new THREE.BoxGeometry(250,120,65);
+const gMesh=new THREE.Mesh(gBox,new THREE.MeshPhysicalMaterial({color:0xffffff,transparent:true,opacity:0.08,roughness:0.05,metalness:0,clearcoat:1,depthWrite:false,side:THREE.DoubleSide}));
+gMesh.renderOrder=10;
+const gEdge=new THREE.LineSegments(new THREE.EdgesGeometry(gBox),new THREE.LineBasicMaterial({color:0xe9e2d0,transparent:true,opacity:0.35}));
+glass.add(gMesh,gEdge); glass.position.y=20+60; scene.add(glass);
+
+const draco=new DRACOLoader();
+draco.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/');
+const loader=new GLTFLoader(); loader.setDRACOLoader(draco);
+
+const models={}; let current=null;
+function prepare(root){
+  root.traverse(o=>{
+    if(o.isMesh){
+      o.castShadow=true; o.receiveShadow=true;
+      const m=o.material;
+      if(m && m.name==='Gold'){m.metalness=1; m.roughness=0.28; m.color.setRGB(0.83,0.6,0.2);}
+      if(m && m.name==='Black_Matte'){m.roughness=0.45;}
+    }
+  });
+  // centre on the 250×65 block, block bottom at y=0
+  const box=new THREE.Box3().setFromObject(root);
+  const c=box.getCenter(new THREE.Vector3());
+  root.position.x-=c.x; root.position.z-=c.z; root.position.y-=box.min.y;
+  return root;
+}
+function load(name){
+  if(models[name]) return Promise.resolve(models[name]);
+  return new Promise((res,rej)=>loader.load(name+'.glb',g=>{models[name]=prepare(g.scene);res(models[name]);},undefined,rej));
+}
+async function show(name){
+  document.getElementById('load').classList.remove('hide');
+  document.querySelectorAll('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.m===name));
+  document.getElementById('desc').textContent=DESC[name];
+  try{
+    const m=await load(name);
+    if(current) scene.remove(current);
+    current=m; scene.add(m);
+  }catch(e){document.getElementById('load').textContent='Не удалось загрузить модель'; return;}
+  document.getElementById('load').classList.add('hide');
+  history.replaceState(null,'','#'+name);
+}
+function frontView(){
+  const wide=innerWidth/innerHeight<1;
+  camera.position.set(0,wide?260:180,wide?600:380);
+  controls.target.set(0,32,0); controls.update();
+}
+frontView();
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>show(b.dataset.m));
+const gb=document.getElementById('glass'); gb.onclick=()=>{glass.visible=!glass.visible; gb.classList.toggle('on',glass.visible);};
+const sb=document.getElementById('spin'); sb.onclick=()=>{controls.autoRotate=!controls.autoRotate; sb.classList.toggle('on',controls.autoRotate);};
+document.getElementById('reset').onclick=frontView;
+controls.addEventListener('start',()=>{if(controls.autoRotate){controls.autoRotate=false; sb.classList.remove('on');}});
+
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+renderer.setAnimationLoop(()=>{controls.update(); renderer.render(scene,camera);});
+
+const start=(location.hash||'').slice(1);
+show(DESC[start]?start:'s_holmom').then(()=>load(start==='bez_holma'?'s_holmom':'bez_holma'));
+</script>
+</body>
+</html>
