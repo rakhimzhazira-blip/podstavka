@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Шамалган в 3D — с холмом и без</title>
+<title>Шамалган в 3D — финальный вариант</title>
 <meta name="description" content="Интерактивная 3D-модель диорамы «Лучшему шефу»: Шамалган и завод AsiaAgroFood. Два варианта — на холме и на ровной поверхности.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Cormorant+Garamond:wght@600;700&display=swap" rel="stylesheet">
@@ -51,7 +51,8 @@
 
 <div class="panel">
   <div class="seg" role="tablist">
-    <button class="on" data-m="s_holmom" role="tab">С холмом</button>
+    <button class="on" data-m="shamalgan_final" role="tab">Финальный</button>
+    <button data-m="s_holmom" role="tab">С холмом</button>
     <button data-m="bez_holma" role="tab">Без холма</button>
   </div>
   <p class="desc" id="desc"></p>
@@ -71,6 +72,7 @@ import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 
 const DESC={
+  shamalgan_final:'Итоговый вариант: арка «Шамалган», дорога-змейка, белый элеватор вдали, казахский орнамент на подставке.',
   s_holmom:'Склон поднимается к задней части блока, здания врезаны в него.',
   bez_holma:'Всё на ровной земле, с дорогой, аркой «Шамалган», фонарями и машинами.'
 };
@@ -126,6 +128,7 @@ function prepare(root){
     if(o.isMesh){
       o.castShadow=true; o.receiveShadow=true;
       const m=o.material;
+      if(m) m.side=THREE.DoubleSide;
       if(m && m.name==='Gold'){m.metalness=1; m.roughness=0.28; m.color.setRGB(0.83,0.6,0.2);}
       if(m && m.name==='Black_Matte'){m.roughness=0.45;}
     }
@@ -140,7 +143,10 @@ function load(name){
   if(models[name]) return Promise.resolve(models[name]);
   return new Promise((res,rej)=>loader.load(name+'.glb',g=>{models[name]=prepare(g.scene);res(models[name]);},undefined,rej));
 }
+const GLASS={shamalgan_final:[230,100,65]};
+function fitGlass(name){const [w,h,d]=GLASS[name]||[250,120,65]; glass.scale.set(w/250,h/120,d/65); glass.position.y=20+h/2;}
 async function show(name){
+  fitGlass(name);
   document.getElementById('load').classList.remove('hide');
   document.querySelectorAll('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.m===name));
   document.getElementById('desc').textContent=DESC[name];
@@ -162,13 +168,16 @@ document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>show(b.dataset
 const gb=document.getElementById('glass'); gb.onclick=()=>{glass.visible=!glass.visible; gb.classList.toggle('on',glass.visible);};
 const sb=document.getElementById('spin'); sb.onclick=()=>{controls.autoRotate=!controls.autoRotate; sb.classList.toggle('on',controls.autoRotate);};
 document.getElementById('reset').onclick=frontView;
-controls.addEventListener('start',()=>{if(controls.autoRotate){controls.autoRotate=false; sb.classList.remove('on');}});
+let wantSpin=true, idleT=null;
+sb.onclick=()=>{wantSpin=!controls.autoRotate; controls.autoRotate=wantSpin; sb.classList.toggle('on',wantSpin);};
+controls.addEventListener('start',()=>{clearTimeout(idleT); controls.autoRotate=false;});
+controls.addEventListener('end',()=>{clearTimeout(idleT); if(wantSpin) idleT=setTimeout(()=>{controls.autoRotate=true;},3000);});
 
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
 renderer.setAnimationLoop(()=>{controls.update(); renderer.render(scene,camera);});
 
 const start=(location.hash||'').slice(1);
-show(DESC[start]?start:'s_holmom').then(()=>load(start==='bez_holma'?'s_holmom':'bez_holma'));
+show(DESC[start]?start:'shamalgan_final');
 </script>
 </body>
 </html>
