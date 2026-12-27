@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Скульптура «Лучшему шефу» в 3D</title>
+<meta name="description" content="Интерактивная 3D-модель скульптуры «Лучшему шефу»: два варианта скалы, можно крутить и приближать.">
+<meta name="robots" content="noindex">
+<meta property="og:title" content="Скульптура «Лучшему шефу» в 3D">
+<meta property="og:image" content="https://rakhimzhazira-blip.github.io/podstavka/podarok-shefu/img/skulptura.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Cormorant+Garamond:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#0f1012;--ink:#f2ede2;--muted:#a39d91;--card:#1a1b1f;--line:#2c2c30;--gold:#d2ac5a;--gold2:#f0d48f;--gold-dk:#8d6d2c}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:Manrope,system-ui,sans-serif;overflow:hidden}
+  #view{position:fixed;inset:0}
+  canvas{display:block;touch-action:none}
+  .top{position:fixed;top:0;left:0;right:0;padding:20px 24px;display:flex;justify-content:space-between;align-items:flex-start;gap:16px;pointer-events:none}
+  .top>*{pointer-events:auto}
+  .eyebrow{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--gold);font-weight:700;margin:0 0 6px}
+  h1{font-family:"Cormorant Garamond",Georgia,serif;font-size:clamp(28px,4vw,44px);line-height:1;margin:0;font-weight:700}
+  h1 span{background:linear-gradient(180deg,var(--gold2),var(--gold) 60%,var(--gold-dk));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+  .back{color:var(--muted);text-decoration:none;font-size:14px;font-weight:600;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:rgba(15,16,18,.7);white-space:nowrap}
+  .back:hover{color:var(--gold2)}
+  .panel{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:10px;width:min(560px,calc(100% - 32px))}
+  .seg{display:flex;background:rgba(26,27,31,.88);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:14px;padding:5px;gap:5px;width:100%}
+  .seg button{flex:1;border:0;border-radius:10px;padding:12px 10px;font:inherit;font-weight:700;font-size:15px;cursor:pointer;color:var(--muted);background:transparent;transition:.2s}
+  .seg button.on{background:linear-gradient(180deg,var(--gold2),var(--gold));color:#1a1407}
+  .opts{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+  .chip{border:1px solid var(--line);background:rgba(26,27,31,.85);color:var(--ink);border-radius:999px;padding:8px 14px;font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
+  .chip.on{border-color:var(--gold);color:var(--gold2)}
+  .desc{font-size:13.5px;color:#cfc8ba;text-align:center;background:rgba(15,16,18,.75);border-radius:10px;padding:6px 12px;margin:0}
+  #load{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;color:var(--muted);font-weight:600;transition:opacity .4s}
+  #load.hide{opacity:0}
+  .hint{position:fixed;right:20px;bottom:24px;font-size:12px;color:var(--muted);text-align:right;line-height:1.5}
+  @media (max-width:720px){.hint{display:none}.top{padding:14px 16px}.panel{bottom:14px}}
+  .chips{display:flex;gap:7px;flex-wrap:wrap;justify-content:center}
+  .chips .chip{white-space:nowrap;padding:8px 12px}
+  .panel{width:min(660px,calc(100% - 32px))}
+  button:focus-visible,a:focus-visible{outline:2px solid var(--gold2);outline-offset:2px}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div id="view"></div>
+<div id="load" role="status">Загружаю модель…</div>
+
+<div class="top">
+  <div>
+    <p class="eyebrow">Подарок «Лучшему шефу» · 3D</p>
+    <h1>Скульптура <span>в&nbsp;3D</span></h1>
+  </div>
+  <a class="back" href="../">← Все варианты</a>
+</div>
+
+<div class="panel">
+  <div class="chips" id="views">
+    <button class="chip" data-v="front">Спереди</button>
+    <button class="chip" data-v="back">Сзади</button>
+    <button class="chip" data-v="hands">Рукопожатие</button>
+    <button class="chip" data-v="top">Верхний</button>
+    <button class="chip" data-v="low">Нижний</button>
+    <button class="chip" data-v="rock">Скала</button>
+    <button class="chip on" id="spin" aria-pressed="true">Вращение</button>
+  </div>
+  <div class="seg">
+    <button class="on" data-m="b">Скала на всю подставку</button>
+    <button data-m="a">Скала с площадкой</button>
+  </div>
+  <p class="desc" id="desc"></p>
+</div>
+<div class="hint">Крутить — мышью или пальцем<br>Приблизить — колесо или два пальца</div>
+
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+
+const DESC={
+  b:'Скала продолжается до краёв подставки. Скульптура 190 мм, с подставкой 239 мм.',
+  a:'Вокруг скалы остаётся ровная чёрная площадка. Скульптура 190 мм, с подставкой 239 мм.'
+};
+const $=s=>document.querySelector(s), $$=s=>document.querySelectorAll(s);
+const loadEl=$('#load');
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.0;
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+$('#view').appendChild(renderer.domElement);
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x0f1012);
+const pmrem=new THREE.PMREMGenerator(renderer);
+scene.environment=pmrem.fromScene(new RoomEnvironment(),0.03).texture;
+scene.environmentIntensity=0.75;
+
+const camera=new THREE.PerspectiveCamera(30,innerWidth/innerHeight,1,5000);
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.enableDamping=true; controls.dampingFactor=0.08;
+controls.minDistance=90; controls.maxDistance=1500;
+controls.maxPolarAngle=Math.PI*0.52;
+controls.autoRotateSpeed=0.8;
+
+scene.add(new THREE.HemisphereLight(0xfff4e0,0x20180c,0.7));
+const sun=new THREE.DirectionalLight(0xfff1d6,3.2);
+sun.position.set(-190,380,300); sun.target.position.set(0,110,0); sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-190,right:190,top:190,bottom:-190,near:50,far:900});
+sun.shadow.bias=-0.0004; sun.shadow.normalBias=0.5;
+scene.add(sun,sun.target);
+const rim=new THREE.DirectionalLight(0xc8d4ff,1.6); rim.position.set(260,220,-260); scene.add(rim);
+
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(3000,3000),new THREE.ShadowMaterial({opacity:0.4}));
+floor.rotation.x=-Math.PI/2; floor.receiveShadow=true; scene.add(floor);
+
+const draco=new DRACOLoader();
+draco.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/');
+const loader=new GLTFLoader(); loader.setDRACOLoader(draco);
+const bronze=new THREE.MeshStandardMaterial({color:new THREE.Color().setRGB(0.33,0.195,0.105),metalness:0.85,roughness:0.36,vertexColors:true});
+const cache={};
+function load(file){
+  return cache[file]??=loader.loadAsync(file).then(g=>{
+    g.scene.traverse(o=>{if(o.isMesh){o.castShadow=o.receiveShadow=true; if(o.material.name==='Bronze') o.material=bronze; else if(o.material.name.startsWith('Black')) o.material.roughness=0.75;}});
+    return g.scene;
+  }).catch(e=>{delete cache[file]; throw e;});
+}
+const base=load('podstavka.glb').then(m=>scene.add(m));
+
+let current=null, wanted='';
+async function show(m){
+  wanted=m;
+  $$('.seg button').forEach(b=>{const on=b.dataset.m===m; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on);});
+  $('#desc').textContent=DESC[m];
+  loadEl.textContent='Загружаю модель…'; loadEl.classList.remove('hide');
+  try{
+    const [model]=await Promise.all([load('skulptura_'+m+'.glb'),base]);
+    if(wanted!==m) return;
+    if(current) scene.remove(current);
+    scene.add(current=model);
+    loadEl.classList.add('hide');
+  }catch(e){ if(wanted===m) loadEl.textContent='Не удалось загрузить модель. Обновите страницу.'; }
+  try{history.replaceState(null,'','#'+m);}catch(e){}
+}
+
+// camera: target, direction, half-width and half-height that must fit
+const VIEWS={
+  front:[[0,118,0],[-0.12,0.16,1],136,132],
+  back:[[0,118,0],[0.15,0.16,-1],136,132],
+  hands:[[-3,164,5],[-0.15,0.25,1],38,30],
+  top:[[25,219,0],[-0.75,0.0,1],34,34],
+  low:[[-41,170,0],[0.75,0.12,1],34,34],
+  rock:[[15,72,0],[0.35,0.5,1],150,70]
+};
+let fly=null;
+function pose(v){
+  const [t,d,w,h]=VIEWS[v], target=new THREE.Vector3(...t), dir=new THREE.Vector3(...d).normalize();
+  const k=Math.tan(camera.fov*Math.PI/360), top=0.13, bottom=innerHeight<innerWidth?0.25:0.3, free=1-top-bottom;
+  const dist=Math.max(h/(k*free), w/(k*camera.aspect*0.94));
+  target.y-=dist*k*(bottom-top);
+  return {target,pos:target.clone().addScaledVector(dir,dist)};
+}
+function go(v,instant){
+  const p=pose(v); stopSpin();
+  $$('[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+  if(instant||matchMedia('(prefers-reduced-motion: reduce)').matches){camera.position.copy(p.pos);controls.target.copy(p.target);controls.update();fly=null;resume();return;}
+  fly={t:0,a:camera.position.clone(),b:p.pos,ta:controls.target.clone(),tb:p.target,back:v==='front'||v==='back'};
+}
+const clock=new THREE.Clock(), A=new THREE.Spherical(), B=new THREE.Spherical(), V=new THREE.Vector3();
+function stepFly(dt){
+  fly.t=Math.min(1,fly.t+dt/1.1); const e=fly.t<.5?4*fly.t**3:1-(-2*fly.t+2)**3/2;
+  controls.target.lerpVectors(fly.ta,fly.tb,e);
+  A.setFromVector3(V.subVectors(fly.a,fly.ta)); B.setFromVector3(V.subVectors(fly.b,fly.tb));
+  let dth=B.theta-A.theta; dth=Math.atan2(Math.sin(dth),Math.cos(dth));
+  camera.position.setFromSphericalCoords(A.radius+(B.radius-A.radius)*e,A.phi+(B.phi-A.phi)*e,A.theta+dth*e).add(controls.target);
+  camera.lookAt(controls.target);
+  if(fly.t>=1){const wide=fly.back; fly=null; if(wide) resume();}
+}
+let wantSpin=!matchMedia('(prefers-reduced-motion: reduce)').matches, idle=null;
+const spin=$('#spin');
+function mark(){spin.classList.toggle('on',wantSpin); spin.setAttribute('aria-pressed',wantSpin);}
+function stopSpin(){clearTimeout(idle); controls.autoRotate=false;}
+function resume(){clearTimeout(idle); if(wantSpin) idle=setTimeout(()=>{controls.autoRotate=true;},2500);}
+spin.onclick=()=>{wantSpin=!controls.autoRotate; clearTimeout(idle); controls.autoRotate=wantSpin; mark();};
+controls.addEventListener('start',()=>{fly=null; stopSpin(); $$('[data-v]').forEach(b=>b.classList.remove('on'));});
+controls.addEventListener('end',resume);
+$$('[data-v]').forEach(b=>b.onclick=()=>go(b.dataset.v));
+$$('.seg button').forEach(b=>b.onclick=()=>show(b.dataset.m));
+let lastW=innerWidth;
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight); if(innerWidth!==lastW){lastW=innerWidth; go('front',true);}});
+renderer.setAnimationLoop(()=>{const dt=Math.min(clock.getDelta(),.05); if(fly) stepFly(dt); else controls.update(dt); renderer.render(scene,camera);});
+
+mark(); go('front',true);
+const start=location.hash.slice(1);
+show(DESC[start]?start:'b');
+</script>
+</body>
+</html>
